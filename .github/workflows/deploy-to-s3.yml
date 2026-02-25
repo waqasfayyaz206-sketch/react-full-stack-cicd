@@ -1,0 +1,52 @@
+name: CI/CD - React Fullstack App
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  ci-cd:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Build Backend Docker Image
+        run: docker build -t backend-ci ./backend
+
+      - name: Build Frontend Docker Image
+        run: docker build -t frontend-ci ./frontend
+
+      - name: Run Backend Container
+        run: |
+          docker run -d -p 5000:5000 --name backend-test backend-ci
+          sleep 5
+
+      - name: Test Backend Health
+        run: curl http://localhost:5000/api/health
+
+      - name: Stop Backend Container
+        run: docker stop backend-test
+
+      # ---- FRONTEND BUILD FOR S3 ----
+      - name: Install Frontend Dependencies
+        working-directory: frontend
+        run: npm install
+
+      - name: Build Frontend (Static Files)
+        working-directory: frontend
+        run: npm run build
+
+      # ---- DEPLOY TO S3 ----
+      - name: Deploy to S3
+        uses: jakejarvis/s3-sync-action@v0.5.1
+        with:
+          args: --delete
+        env:
+          AWS_S3_BUCKET: ${{ secrets.S3_BUCKET_NAME }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+          SOURCE_DIR: frontend/dist
